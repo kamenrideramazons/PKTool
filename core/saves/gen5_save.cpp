@@ -17,6 +17,7 @@ namespace pk4 = pokemon::pk4;
 namespace pk5 = pokemon::pk5;
 using Block = Gen5Save::Block;
 using util::readU16;
+using util::readU32;
 using util::writeU16;
 
 // BW save blocks: offset, length, checksum offset, checksum mirror (from PKHeX).
@@ -84,6 +85,8 @@ constexpr size_t kBoxNameChars = 10;
 constexpr uint32_t kItemsOffset = 0x18400;
 constexpr uint32_t kMiscOffsetBW = 0x21200;
 constexpr uint32_t kMiscOffsetB2W2 = 0x21100;
+constexpr uint32_t kPokedexOffset = 0x21400;
+constexpr uint16_t kMaxSpecies5 = 649;
 // Mystery Gift album (block 34 in both games): flags, cards, then the seed.
 constexpr uint32_t kMysteryOffset = 0x1C800;
 constexpr size_t kMysterySize = 0xA90;
@@ -108,6 +111,43 @@ bool emptyCard(const uint8_t* card) {
 bool footerValid(const std::vector<uint8_t>& data, const Block* blocks, int count) {
     const Block& info = blocks[count - 1];
     return readU16(data.data() + info.checksumOffset) == util::crc16Ccitt(data.data() + info.offset, info.length);
+}
+
+// Registers a non-Egg Pokemon in the Gen 5 Pokedex (0x21400 in both BW and B2W2).
+void registerPokedex5(uint8_t* saveData, const uint8_t* decrypted) {
+    uint32_t iv32 = readU32(decrypted + pk4::offset::kIv32);
+    if ((iv32 >> 30) & 1) return;  // Egg
+    uint16_t species = readU16(decrypted + pk4::offset::kSpecies);
+    if (species == 0 || species > kMaxSpecies5) return;
+
+    uint8_t* dex = saveData + kPokedexOffset;
+    uint32_t bit = static_cast<uint32_t>(species - 1);
+    uint32_t byte = bit >> 3;
+    uint8_t mask = static_cast<uint8_t>(1u << (bit & 7u));
+
+    bool female = (decrypted[pk4::offset::kFlags40] & 0x02) != 0;
+    uint32_t pid = readU32(decrypted + pk4::offset::kPid);
+    uint16_t tid = readU16(decrypted + pk4::offset::kTid);
+    uint16_t sid = readU16(decrypted + pk4::offset::kSid);
+    bool shiny = ((tid ^ sid ^ static_cast<uint16_t>(pid >> 16) ^ static_cast<uint16_t>(pid)) < 8);
+
+    bool wasSeen = ((dex[0x05C + byte] | dex[0x0B0 + byte] |
+                     dex[0x104 + byte] | dex[0x158 + byte]) & mask) != 0;
+
+    dex[0x008 + byte] |= mask;  // Owned / Caught
+
+    if (shiny) {
+        if (female) dex[0x158 + byte] |= mask;
+        else        dex[0x104 + byte] |= mask;
+    } else {
+        if (female) dex[0x0B0 + byte] |= mask;
+        else        dex[0x05C + byte] |= mask;
+    }
+
+    if (!wasSeen) {
+        if (female) dex[0x200 + byte] |= mask;
+        else        dex[0x1AC + byte] |= mask;
+    }
 }
 
 }  // namespace
@@ -239,6 +279,7 @@ bool Gen5Save::writePartySlot(int slot, const uint8_t* decrypted) {
     uint8_t* dst = data_.data() + kPartyOffset + 8 + slot * pk5::kPartySize;
     std::memcpy(dst, decrypted, pk5::kPartySize);
     pk4::refreshChecksum(dst);
+    registerPokedex5(data_.data(), dst);
     pk4::encrypt(dst, pk5::kPartySize);
     return true;
 }
@@ -249,7 +290,9 @@ void Gen5Save::setPartyCount(int count) {
 
 void Gen5Save::clearPartySlot(int slot) {
     if (slot < 0 || slot >= kPartyMax) return;
-    std::memset(data_.data() + kPartyOffset + 8 + slot * pk5::kPartySize, 0, pk5::kPartySize);
+    uint8_t* dst = data_.data() + kPartyOffset + 8 + slot * pk5::kPartySize;
+    std::memset(dst, 0, pk5::kPartySize);
+    pk4::encrypt(dst, pk5::kPartySize);
 }
 
 std::string Gen5Save::boxName(int box) const {
@@ -278,13 +321,16 @@ bool Gen5Save::writeBoxSlot(int box, int slot, const uint8_t* decrypted) {
     uint8_t* dst = data_.data() + kBoxOffset + box * kBoxStride + slot * pk5::kStoredSize;
     std::memcpy(dst, decrypted, pk5::kStoredSize);
     pk4::refreshChecksum(dst);
+    registerPokedex5(data_.data(), dst);
     pk4::encrypt(dst, pk5::kStoredSize);
     return true;
 }
 
 bool Gen5Save::clearBoxSlot(int box, int slot) {
     if (box < 0 || box >= kBoxCount || slot < 0 || slot >= kSlotsPerBox) return false;
-    std::memset(data_.data() + kBoxOffset + box * kBoxStride + slot * pk5::kStoredSize, 0, pk5::kStoredSize);
+    uint8_t* dst = data_.data() + kBoxOffset + box * kBoxStride + slot * pk5::kStoredSize;
+    std::memset(dst, 0, pk5::kStoredSize);
+    pk4::encrypt(dst, pk5::kStoredSize);
     return true;
 }
 
