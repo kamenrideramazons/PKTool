@@ -1,6 +1,7 @@
 #include "core/pokemon/pk4.h"
 
 #include <algorithm>
+#include <cstring>
 
 #include "core/data/names.h"
 #include "core/data/personal.h"
@@ -144,7 +145,16 @@ void refreshChecksum(uint8_t* decrypted) {
 }
 
 bool isEmptySlot(const uint8_t* encrypted, size_t size) {
-    return std::all_of(encrypted, encrypted + size, [](uint8_t b) { return b == 0; });
+    if (std::all_of(encrypted, encrypted + size, [](uint8_t b) { return b == 0; })) {
+        return true;
+    }
+    if (!isValidSize(size)) {
+        return false;
+    }
+    uint8_t tmp[kPartySize];
+    std::memcpy(tmp, encrypted, size);
+    decrypt(tmp, size);
+    return std::all_of(tmp, tmp + size, [](uint8_t b) { return b == 0; });
 }
 
 Pokemon toPokemon(const uint8_t* d, size_t size) {
