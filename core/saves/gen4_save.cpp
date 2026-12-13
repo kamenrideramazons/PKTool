@@ -35,6 +35,51 @@ constexpr size_t kHgssBoxEnd = Gen4Save::kBoxCount * kHgssBoxSize;
 constexpr size_t kHgssBoxNames = 0x12008;
 constexpr size_t kHgssBoxChangedFlags = kHgssBoxEnd + 4;
 constexpr size_t kHgssWalkingMood = 0x87;
+constexpr uint16_t kMaxSpecies4 = 493;
+
+// Registers a non-Egg Pokemon in the Gen 4 Pokedex block (inside General block).
+// Offsets from PKHeX.Core SAV4DP / SAV4Pt / SAV4HGSS:
+// DP: 0x1328, Pt: 0x12E8, HGSS: 0x12B8.
+// Within Pokedex block (0x40 bytes per 493-species bitfield):
+// +0x04: Owned/Caught, +0x44: Seen, +0x84: Sex1, +0xC4: Sex2.
+void registerPokedex4(uint8_t* generalBlock, Game game, const uint8_t* decrypted) {
+    uint32_t iv32 = readU32(decrypted + pk4::offset::kIv32);
+    if ((iv32 >> 30) & 1) return;  // Egg
+    uint16_t species = readU16(decrypted + pk4::offset::kSpecies);
+    if (species == 0 || species > kMaxSpecies4) return;
+
+    size_t dexOffset = (game == Game::DiamondPearl)          ? 0x1328
+                     : (game == Game::Platinum)              ? 0x12E8
+                     : (game == Game::HeartGoldSoulSilver)   ? 0x12B8
+                                                             : 0;
+    if (dexOffset == 0) return;
+
+    uint8_t* dex = generalBlock + dexOffset;
+    uint32_t bit = static_cast<uint32_t>(species - 1);
+    uint32_t byte = bit >> 3;
+    uint8_t mask = static_cast<uint8_t>(1u << (bit & 7u));
+
+    uint8_t flags = decrypted[pk4::offset::kFlags40];
+    bool female = ((flags >> 1) & 3) == 1;
+    bool wasSeen = (dex[0x44 + byte] & mask) != 0;
+
+    dex[0x04 + byte] |= mask;  // Owned / Caught
+    dex[0x44 + byte] |= mask;  // Seen
+
+    if (!wasSeen) {
+        if (female) {
+            dex[0x84 + byte] |= mask;
+            dex[0xC4 + byte] |= mask;
+        } else {
+            dex[0x84 + byte] &= static_cast<uint8_t>(~mask);
+            dex[0xC4 + byte] &= static_cast<uint8_t>(~mask);
+        }
+    } else if (female) {
+        dex[0xC4 + byte] |= mask;
+    } else {
+        dex[0x84 + byte] &= static_cast<uint8_t>(~mask);
+    }
+}
 
 bool footerLooksValid(const uint8_t* block, uint32_t size) {
     const uint8_t* end = block + size;
@@ -326,6 +371,7 @@ bool Gen4Save::writePartySlot(int slot, const uint8_t* decrypted) {
     uint8_t* dst = general() + layout_->partyOffset + slot * pk4::kPartySize;
     std::memcpy(dst, decrypted, pk4::kPartySize);
     pk4::refreshChecksum(dst);
+    registerPokedex4(general(), game(), dst);
     pk4::encrypt(dst, pk4::kPartySize);
     return true;
 }
@@ -336,7 +382,9 @@ void Gen4Save::setPartyCount(int count) {
 
 void Gen4Save::clearPartySlot(int slot) {
     if (slot < 0 || slot >= kPartyMax) return;
-    std::memset(general() + layout_->partyOffset + slot * pk4::kPartySize, 0, pk4::kPartySize);
+    uint8_t* dst = general() + layout_->partyOffset + slot * pk4::kPartySize;
+    std::memset(dst, 0, pk4::kPartySize);
+    pk4::encrypt(dst, pk4::kPartySize);
 }
 
 size_t Gen4Save::boxSlotOffset(int box, int slot) const {
@@ -396,6 +444,7 @@ bool Gen4Save::writeBoxSlot(int box, int slot, const uint8_t* decrypted) {
         writeU32(flags, readU32(flags) | (1u << box));
     }
     pk4::refreshChecksum(dst);
+    registerPokedex4(general(), game(), dst);
     pk4::encrypt(dst, pk4::kStoredSize);
     return true;
 }
@@ -404,7 +453,9 @@ bool Gen4Save::clearBoxSlot(int box, int slot) {
     if (box < 0 || box >= kBoxCount || slot < 0 || slot >= kSlotsPerBox) {
         return false;
     }
-    std::memset(storage() + boxSlotOffset(box, slot), 0, pk4::kStoredSize);
+    uint8_t* dst = storage() + boxSlotOffset(box, slot);
+    std::memset(dst, 0, pk4::kStoredSize);
+    pk4::encrypt(dst, pk4::kStoredSize);
     if (isHgss()) {
         uint8_t* flags = storage() + kHgssBoxChangedFlags;
         writeU32(flags, readU32(flags) | (1u << box));
@@ -428,7 +479,6 @@ constexpr size_t kPcdCardId = 0x150;
 constexpr uint16_t kGiftPokemon = 1;
 constexpr uint16_t kGiftEgg = 2;
 constexpr uint16_t kGiftTypeMax = 15;
-constexpr uint16_t kMaxSpecies4 = 493;
 
 bool allZero(const uint8_t* data, size_t size) {
     return std::all_of(data, data + size, [](uint8_t b) { return b == 0; });
