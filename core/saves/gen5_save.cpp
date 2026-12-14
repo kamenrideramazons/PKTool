@@ -85,7 +85,8 @@ constexpr size_t kBoxNameChars = 10;
 constexpr uint32_t kItemsOffset = 0x18400;
 constexpr uint32_t kMiscOffsetBW = 0x21200;
 constexpr uint32_t kMiscOffsetB2W2 = 0x21100;
-constexpr uint32_t kPokedexOffset = 0x21400;
+constexpr uint32_t kPokedexOffsetBW = 0x21600;
+constexpr uint32_t kPokedexOffsetB2W2 = 0x21400;
 constexpr uint16_t kMaxSpecies5 = 649;
 // Mystery Gift album (block 34 in both games): flags, cards, then the seed.
 constexpr uint32_t kMysteryOffset = 0x1C800;
@@ -113,14 +114,15 @@ bool footerValid(const std::vector<uint8_t>& data, const Block* blocks, int coun
     return readU16(data.data() + info.checksumOffset) == util::crc16Ccitt(data.data() + info.offset, info.length);
 }
 
-// Registers a non-Egg Pokemon in the Gen 5 Pokedex (0x21400 in both BW and B2W2).
-void registerPokedex5(uint8_t* saveData, const uint8_t* decrypted) {
+// Registers a non-Egg Pokemon in the Gen 5 Pokedex (0x21600 in BW, 0x21400 in B2W2).
+void registerPokedex5(uint8_t* saveData, Game game, const uint8_t* decrypted) {
     uint32_t iv32 = readU32(decrypted + pk4::offset::kIv32);
     if ((iv32 >> 30) & 1) return;  // Egg
     uint16_t species = readU16(decrypted + pk4::offset::kSpecies);
     if (species == 0 || species > kMaxSpecies5) return;
 
-    uint8_t* dex = saveData + kPokedexOffset;
+    uint32_t dexOffset = (game == Game::BlackWhite) ? kPokedexOffsetBW : kPokedexOffsetB2W2;
+    uint8_t* dex = saveData + dexOffset;
     uint32_t bit = static_cast<uint32_t>(species - 1);
     uint32_t byte = bit >> 3;
     uint8_t mask = static_cast<uint8_t>(1u << (bit & 7u));
@@ -279,7 +281,7 @@ bool Gen5Save::writePartySlot(int slot, const uint8_t* decrypted) {
     uint8_t* dst = data_.data() + kPartyOffset + 8 + slot * pk5::kPartySize;
     std::memcpy(dst, decrypted, pk5::kPartySize);
     pk4::refreshChecksum(dst);
-    registerPokedex5(data_.data(), dst);
+    registerPokedex5(data_.data(), game_, dst);
     pk4::encrypt(dst, pk5::kPartySize);
     return true;
 }
@@ -321,7 +323,7 @@ bool Gen5Save::writeBoxSlot(int box, int slot, const uint8_t* decrypted) {
     uint8_t* dst = data_.data() + kBoxOffset + box * kBoxStride + slot * pk5::kStoredSize;
     std::memcpy(dst, decrypted, pk5::kStoredSize);
     pk4::refreshChecksum(dst);
-    registerPokedex5(data_.data(), dst);
+    registerPokedex5(data_.data(), game_, dst);
     pk4::encrypt(dst, pk5::kStoredSize);
     return true;
 }
