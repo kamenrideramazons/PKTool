@@ -17,6 +17,26 @@ struct Layout {
 constexpr Layout kInternational = {0x2598, 0x25F3, 0x2602, 0x2605, 0x271C, 0x284C, 0x2CED, 0x2F2C, 0x30C0, 0x3523, 0x29C3, 12, 20};
 constexpr Layout kJapanese = {0x2598, 0x25EE, 0x25F8, 0x25FB, 0x2712, 0x2842, 0x2CA0, 0x2ED5, 0x302D, 0x3594, 0x29B9, 8, 30};
 
+constexpr size_t kPokedexOwned = 0x25A3;
+constexpr size_t kPokedexSeen = 0x25B6;
+constexpr uint8_t kMaxSpecies1 = 151;
+
+// Gen 1 internal species index (1..190) -> National Dex number (1..151; 0 = MissingNo./invalid).
+constexpr uint8_t kIndexToNational[191] = {
+      0, 112, 115,  32,  35,  21, 100,  34,  80,   2, 103, 108, 102,  88,  94,  29,
+     31, 104, 111, 131,  59, 151, 130,  90,  72,  92, 123, 120,   9, 127, 114,   0,
+      0,  58,  95,  22,  16,  79,  64,  75, 113,  67, 122, 106, 107,  24,  47,  54,
+     96,  76,   0, 126,   0, 125,  82, 109,   0,  56,  86,  50, 128,   0,   0,   0,
+     83,  48, 149,   0,   0,   0,  84,  60, 124, 146, 144, 145, 132,  52,  98,   0,
+      0,   0,  37,  38,  25,  26,   0,   0, 147, 148, 140, 141, 116, 117,   0,   0,
+     27,  28, 138, 139,  39,  40, 133, 136, 135, 134,  66,  41,  23,  46,  61,  62,
+     13,  14,  15,   0,  85,  57,  51,  49,  87,   0,   0,  10,  11,  12,  68,   0,
+     55,  97,  42, 150, 143, 129,   0,   0,  89,   0,  99,  91,   0, 101,  36, 110,
+     53, 105,   0,  93,  63,  65,  17,  18, 121,   1,   3,  73,   0, 118, 119,   0,
+      0,   0,   0,  77,  78,  19,  20,  33,  30,  74, 137, 142,   0,  81,   0,   0,
+      4,   7,   5,   8,   6,   0,   0,   0,   0,  43,  44,  45,  69,  70,  71,
+};
+
 constexpr size_t kStringBytesInt = 11;
 constexpr size_t kStringBytesJpn = 6;
 constexpr uint8_t kInitialisedFlag = 0x80;
@@ -135,6 +155,17 @@ void Gen1Save::fillPartyArea(uint8_t* blob) const {
 
 void Gen1Save::setMarker(Slot& slot) const {
     slot.marker = slot.blob[pokemon::pk1::offset::kSpecies] == 0 ? 0xFF : slot.blob[pokemon::pk1::offset::kSpecies];
+}
+
+void Gen1Save::registerPokedex(const uint8_t* blob) {
+    const uint8_t internal = blob[pokemon::pk1::offset::kSpecies];
+    if (internal == 0 || internal > 190) return;
+    const uint8_t national = kIndexToNational[internal];
+    if (national == 0 || national > kMaxSpecies1) return;
+    const size_t byte = static_cast<size_t>(national - 1) >> 3;
+    const uint8_t mask = static_cast<uint8_t>(1u << ((national - 1) & 7u));
+    data_[kPokedexOwned + byte] |= mask;
+    data_[kPokedexSeen + byte] |= mask;
 }
 
 uint8_t Gen1Save::computeChecksum() const {
