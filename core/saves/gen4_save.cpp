@@ -39,7 +39,7 @@ constexpr uint16_t kMaxSpecies4 = 493;
 
 // Registers a non-Egg Pokemon in the Gen 4 Pokedex block (inside General block).
 // Offsets from PKHeX.Core SAV4DP / SAV4Pt / SAV4HGSS:
-// DP: 0x1328, Pt: 0x12E8, HGSS: 0x12B8.
+// DP: 0x1328, Pt: 0x1328, HGSS: 0x12B8.
 // Within Pokedex block (0x40 bytes per 493-species bitfield):
 // +0x04: Owned/Caught, +0x44: Seen, +0x84: Sex1, +0xC4: Sex2.
 void registerPokedex4(uint8_t* generalBlock, Game game, const uint8_t* decrypted) {
@@ -48,10 +48,9 @@ void registerPokedex4(uint8_t* generalBlock, Game game, const uint8_t* decrypted
     uint16_t species = readU16(decrypted + pk4::offset::kSpecies);
     if (species == 0 || species > kMaxSpecies4) return;
 
-    size_t dexOffset = (game == Game::DiamondPearl)          ? 0x1328
-                     : (game == Game::Platinum)              ? 0x12E8
-                     : (game == Game::HeartGoldSoulSilver)   ? 0x12B8
-                                                             : 0;
+    size_t dexOffset = (game == Game::DiamondPearl || game == Game::Platinum) ? 0x1328
+                     : (game == Game::HeartGoldSoulSilver)                    ? 0x12B8
+                                                                              : 0;
     if (dexOffset == 0) return;
 
     uint8_t* dex = generalBlock + dexOffset;
