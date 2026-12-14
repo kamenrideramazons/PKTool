@@ -12,11 +12,12 @@ namespace {
 
 constexpr size_t kTrainer = 0x2009;  // start of the checksummed block, trainer ID
 constexpr size_t kNoOffset = static_cast<size_t>(-1);
+constexpr uint8_t kMaxSpecies2 = 251;
 
 // Offsets from PKHeX's SAV2Offsets.
 struct Variant {
     bool crystal, japanese, korean;
-    size_t timePlayed, palette, money, johtoBadges, boxIndex, boxNames, party, currentBox, gender;
+    size_t timePlayed, palette, money, johtoBadges, boxIndex, boxNames, party, pokedexOwned, pokedexSeen, currentBox, gender;
     size_t accumulatedEnd, checksum, checksum2;
     int boxCount, boxCapacity, splitAt;
     size_t stringBytes, boxNameBytes;
@@ -25,11 +26,11 @@ struct Variant {
 // Detection order of PKHeX's SaveUtil: international Gold/Silver, international
 // Crystal, Japanese Gold/Silver, Japanese Crystal, Korean Gold/Silver.
 constexpr Variant kVariants[] = {
-    {false, false, false, 0x2053, 0x206B, 0x23DB, 0x23E4, 0x2724, 0x2727, 0x288A, 0x2D6C, kNoOffset, 0x2D68, 0x2D69, 0x7E6D, 14, 20, 7, 11, 9},
-    {true, false, false, 0x2052, 0x206A, 0x23DC, 0x23E5, 0x2700, 0x2703, 0x2865, 0x2D10, 0x3E3D, 0x2B82, 0x2D0D, 0x1F0D, 14, 20, 7, 11, 9},
-    {false, true, false, 0x2034, 0x204C, 0x23BC, 0x23C5, 0x2705, 0x2708, 0x283E, 0x2D10, kNoOffset, 0x2C8B, 0x2D0D, 0x7F0D, 9, 30, 6, 6, 9},
-    {true, true, false, 0x2034, 0x204C, 0x23BE, 0x23C7, 0x26E2, 0x26E5, 0x281A, 0x2D10, 0x8000, 0x2AE2, 0x2D0D, 0x7F0D, 9, 30, 6, 6, 9},
-    {false, false, true, 0x204D, 0x2065, 0x23D3, 0x23DC, 0x26FC, 0x26FF, 0x28CC, 0x2DAE, kNoOffset, 0x2DAA, 0x2DAB, 0x7E6B, 14, 20, 7, 11, 17},
+    {false, false, false, 0x2053, 0x206B, 0x23DB, 0x23E4, 0x2724, 0x2727, 0x288A, 0x2A4C, 0x2A6C, 0x2D6C, kNoOffset, 0x2D68, 0x2D69, 0x7E6D, 14, 20, 7, 11, 9},
+    {true, false, false, 0x2052, 0x206A, 0x23DC, 0x23E5, 0x2700, 0x2703, 0x2865, 0x2A27, 0x2A47, 0x2D10, 0x3E3D, 0x2B82, 0x2D0D, 0x1F0D, 14, 20, 7, 11, 9},
+    {false, true, false, 0x2034, 0x204C, 0x23BC, 0x23C5, 0x2705, 0x2708, 0x283E, 0x29CE, 0x29EE, 0x2D10, kNoOffset, 0x2C8B, 0x2D0D, 0x7F0D, 9, 30, 6, 6, 9},
+    {true, true, false, 0x2034, 0x204C, 0x23BE, 0x23C7, 0x26E2, 0x26E5, 0x281A, 0x29AA, 0x29CA, 0x2D10, 0x8000, 0x2AE2, 0x2D0D, 0x7F0D, 9, 30, 6, 6, 9},
+    {false, false, true, 0x204D, 0x2065, 0x23D3, 0x23DC, 0x26FC, 0x26FF, 0x28CC, 0x2A8E, 0x2AAE, 0x2DAE, kNoOffset, 0x2DAA, 0x2DAB, 0x7E6B, 14, 20, 7, 11, 17},
 };
 constexpr int kVariantCount = sizeof(kVariants) / sizeof(kVariants[0]);
 
@@ -133,6 +134,17 @@ void Gen2Save::fillPartyArea(uint8_t* blob) const {
 void Gen2Save::setMarker(Slot& slot) const {
     const uint8_t species = slot.blob[pokemon::pk2::offset::kSpecies];
     slot.marker = species == 0 ? 0xFF : slot.blob[pokemon::pk2::kEggOffset] ? 0xFD : species;
+}
+
+void Gen2Save::registerPokedex(const uint8_t* blob) {
+    if (blob[pokemon::pk2::kEggOffset] != 0) return;  // Egg
+    const uint8_t species = blob[pokemon::pk2::offset::kSpecies];
+    if (species == 0 || species > kMaxSpecies2) return;
+    const Variant& v = kVariants[variant_];
+    const size_t byte = static_cast<size_t>(species - 1) >> 3;
+    const uint8_t mask = static_cast<uint8_t>(1u << ((species - 1) & 7u));
+    data_[v.pokedexOwned + byte] |= mask;
+    data_[v.pokedexSeen + byte] |= mask;
 }
 
 uint16_t Gen2Save::sum() const {
