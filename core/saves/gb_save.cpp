@@ -166,6 +166,7 @@ bool GbSave::writePartySlot(int slot, const uint8_t* in) {
     Slot& s = party_[slot];
     std::memcpy(s.blob, in, geometry_.blobSize);
     setMarker(s);
+    if (s.present()) registerPokedex(s.blob);
     partyDirty_ = true;
     return true;
 }
@@ -195,6 +196,7 @@ bool GbSave::writeBoxSlot(int box, int slot, const uint8_t* in) {
     Slot& s = boxes_[static_cast<size_t>(box) * static_cast<size_t>(boxCapacity_) + static_cast<size_t>(slot)];
     std::memcpy(s.blob, in, geometry_.blobSize);
     setMarker(s);
+    if (s.present()) registerPokedex(s.blob);
     boxDirty_[static_cast<size_t>(box)] = true;
     return true;
 }
