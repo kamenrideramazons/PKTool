@@ -83,6 +83,7 @@ protected:
     virtual bool initialiseBoxStorage() { return false; }
     virtual void fillPartyArea(uint8_t* blob) const = 0;
     virtual void setMarker(Slot& slot) const = 0;
+    virtual void registerPokedex(const uint8_t* blob) { (void)blob; }
     // Recomputes the game's checksum(s) over the (already packed) data.
     virtual void writeChecksums() = 0;
 
