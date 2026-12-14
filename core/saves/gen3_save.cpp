@@ -79,6 +79,11 @@ constexpr size_t kSmallHours = 0x0E;
 constexpr size_t kSmallKeyEmerald = 0xAC;
 constexpr size_t kSmallKeyFrlg = 0xF20;
 
+// Pokedex offsets (from PKHeX.Core SAV3RS / SAV3E / SAV3FRLG).
+constexpr size_t kDexOwnedSmall = 0x28;
+constexpr size_t kDexSeenSmall = 0x5C;
+constexpr uint16_t kMaxSpecies3 = 386;
+
 struct EventFlags {
     size_t base;     // event flag array in the large block
     int badgeFirst;  // flag number of the first badge
@@ -369,6 +374,23 @@ SlotState Gen3Save::readPartySlot(int slot, uint8_t* decrypted) const {
 
 bool Gen3Save::writePartySlot(int slot, const uint8_t* decrypted) {
     if (slot < 0 || slot >= kPartyMax) return false;
+    pokemon::Pokemon p = pokemon::pk3::toPokemon(decrypted, pokemon::pk3::kStoredSize);
+    if (!p.isEgg && p.species >= 1 && p.species <= kMaxSpecies3) {
+        size_t byte = static_cast<size_t>(p.species - 1) >> 3;
+        uint8_t mask = static_cast<uint8_t>(1u << ((p.species - 1) & 7));
+        size_t seenB = game_ == Game::Emerald ? 0x988 : game_ == Game::FireRedLeafGreen ? 0x5F8 : 0x938;
+        size_t seenC = game_ == Game::Emerald ? 0x3B24 : game_ == Game::FireRedLeafGreen ? 0x3A18 : 0x3A8C;
+        auto setBit = [&](Area area, size_t offset) {
+            uint8_t val = 0;
+            readArea(area, offset, &val, 1);
+            val |= mask;
+            writeArea(area, offset, &val, 1);
+        };
+        setBit(kSmall, kDexOwnedSmall + byte);
+        setBit(kSmall, kDexSeenSmall + byte);
+        setBit(kLarge, seenB + byte);
+        setBit(kLarge, seenC + byte);
+    }
     uint8_t buffer[pokemon::pk3::kPartySize];
     std::memcpy(buffer, decrypted, sizeof buffer);
     pokemon::pk3::encrypt(buffer);
@@ -405,6 +427,23 @@ SlotState Gen3Save::readBoxSlot(int box, int slot, uint8_t* decrypted) const {
 
 bool Gen3Save::writeBoxSlot(int box, int slot, const uint8_t* decrypted) {
     if (box < 0 || box >= kBoxCount || slot < 0 || slot >= kSlotsPerBox) return false;
+    pokemon::Pokemon p = pokemon::pk3::toPokemon(decrypted, pokemon::pk3::kStoredSize);
+    if (!p.isEgg && p.species >= 1 && p.species <= kMaxSpecies3) {
+        size_t byte = static_cast<size_t>(p.species - 1) >> 3;
+        uint8_t mask = static_cast<uint8_t>(1u << ((p.species - 1) & 7));
+        size_t seenB = game_ == Game::Emerald ? 0x988 : game_ == Game::FireRedLeafGreen ? 0x5F8 : 0x938;
+        size_t seenC = game_ == Game::Emerald ? 0x3B24 : game_ == Game::FireRedLeafGreen ? 0x3A18 : 0x3A8C;
+        auto setBit = [&](Area area, size_t offset) {
+            uint8_t val = 0;
+            readArea(area, offset, &val, 1);
+            val |= mask;
+            writeArea(area, offset, &val, 1);
+        };
+        setBit(kSmall, kDexOwnedSmall + byte);
+        setBit(kSmall, kDexSeenSmall + byte);
+        setBit(kLarge, seenB + byte);
+        setBit(kLarge, seenC + byte);
+    }
     uint8_t buffer[pokemon::pk3::kStoredSize];
     std::memcpy(buffer, decrypted, sizeof buffer);
     pokemon::pk3::encrypt(buffer);
