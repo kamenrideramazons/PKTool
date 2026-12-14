@@ -52,6 +52,7 @@ protected:
     int currentBox() const override;
     void fillPartyArea(uint8_t* blob) const override;
     void setMarker(Slot& slot) const override;
+    void registerPokedex(const uint8_t* blob) override;
     void writeChecksums() override;
 
     data::BagLayout bagLayout() const override {
